@@ -1,0 +1,154 @@
+"""Aplikasi Catatan Keuangan Harian (Python + Tkinter)"""
+
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+HIJAU = "#1F4D3A"
+LATAR = "#EEF3F0"
+MERAH = "#B3261E"
+ORANYE = "#A65F00"
+BIRU = "#00bfff"
+
+transaksi = []  # menampung semua transaksi
+
+
+def rupiah(angka):
+    teks = f"{abs(angka):,}".replace(",", ".")
+    tanda = "-" if angka < 0 else ""
+    return f"{tanda}Rp {teks}"
+
+
+def tambah_transaksi(event=None):
+    keterangan = input_keterangan.get().strip()
+    jumlah = input_jumlah.get().strip().replace(".", "")
+
+    # PENYELEKSIAN KONDISI: validasi input
+    if keterangan == "" or jumlah == "":
+        messagebox.showwarning("Data belum lengkap", "Isi keterangan dan jumlah.")
+        return
+    if not jumlah.isdecimal() or int(jumlah) == 0:
+        messagebox.showerror("Jumlah salah", "Jumlah harus angka lebih dari 0.")
+        return
+
+    transaksi.append({
+        "keterangan": keterangan,
+        "jumlah": int(jumlah),
+        "jenis": pilih_jenis.get(),
+    })
+    input_keterangan.delete(0, tk.END)
+    input_jumlah.delete(0, tk.END)
+    input_keterangan.focus()
+    perbarui_tampilan()
+
+
+def hapus_transaksi():
+    terpilih = tabel.selection()
+    if not terpilih:
+        messagebox.showinfo("Belum ada pilihan", "Klik dulu transaksi di tabel.")
+        return
+
+    # PERULANGAN: hapus dari indeks terbesar agar urutan tidak bergeser
+    for indeks in sorted((tabel.index(b) for b in terpilih), reverse=True):
+        del transaksi[indeks]
+    perbarui_tampilan()
+
+
+def perbarui_tampilan():
+    for baris in tabel.get_children():
+        tabel.delete(baris)
+
+    total_masuk = 0
+    total_keluar = 0
+
+    # PERULANGAN: tampilkan data sekaligus hitung total
+    for nomor, data in enumerate(transaksi, start=1):
+        tabel.insert("", tk.END, values=(
+            nomor, data["keterangan"], data["jenis"], rupiah(data["jumlah"])))
+
+        if data["jenis"] == "Pemasukan":
+            total_masuk += data["jumlah"]    # OPERATOR penugasan
+        else:
+            total_keluar += data["jumlah"]
+
+    saldo = total_masuk - total_keluar       # OPERATOR aritmatika
+
+    # PENYELEKSIAN KONDISI: menentukan status keuangan
+    if not transaksi:
+        status, warna = "Belum ada transaksi. Tambahkan yang pertama.", "gray"
+    elif saldo < 0:
+        status, warna = "Defisit: pengeluaran melebihi pemasukan", MERAH
+    else:
+        persen = total_keluar / total_masuk * 100
+        if persen <= 50:                     # OPERATOR perbandingan
+            status, warna = "Hemat", HIJAU
+        elif persen <= 80:
+            status, warna = "Wajar", ORANYE
+        else:
+            status, warna = "Boros", MERAH
+        status += f": {persen:.1f}% pemasukan sudah terpakai"
+
+    label_saldo.config(text=f"Saldo: {rupiah(saldo)}")
+    label_total.config(
+        text=f"Pemasukan {rupiah(total_masuk)}     "
+             f"Pengeluaran {rupiah(total_keluar)}")
+    label_status.config(text=status, fg=warna)
+
+
+# ---------- Tampilan GUI ----------
+root = tk.Tk()
+root.title("Catatan Keuangan Harian")
+root.configure(bg=LATAR)
+
+gaya = ttk.Style()
+gaya.theme_use("clam")
+gaya.configure("Treeview.Heading", font=("TkDefaultFont", 10, "bold"))
+
+#BACKGROUND
+kepala = tk.Frame(root, bg=BIRU, padx=16, pady=12)
+kepala.pack(fill="x")
+label_saldo = tk.Label(kepala, bg=BIRU, fg="white",
+                       font=("TkDefaultFont", 20, "bold"))
+label_saldo.pack(anchor="w")
+label_total = tk.Label(kepala, bg=BIRU, fg="white")
+label_total.pack(anchor="w")
+
+form = tk.Frame(root, bg=LATAR, padx=16, pady=10)
+form.pack(fill="x")
+form.columnconfigure(1, weight=1)
+
+# PERULANGAN: membuat label form
+for i, teks in enumerate(["Keterangan", "Jumlah (Rp)", "Jenis"]):
+    tk.Label(form, text=teks, bg=LATAR).grid(
+        row=i, column=0, sticky="w", padx=(0, 10), pady=3)
+
+input_keterangan = ttk.Entry(form)
+input_jumlah = ttk.Entry(form)
+pilih_jenis = ttk.Combobox(form, values=["Pemasukan", "Pengeluaran"],
+                           state="readonly")
+pilih_jenis.current(1)
+input_keterangan.grid(row=0, column=1, sticky="ew", pady=3)
+input_jumlah.grid(row=1, column=1, sticky="ew", pady=3)
+pilih_jenis.grid(row=2, column=1, sticky="ew", pady=3)
+
+tombol = tk.Frame(root, bg=LATAR)
+tombol.pack(pady=(0, 10))
+ttk.Button(tombol, text="Tambah transaksi",
+           command=tambah_transaksi).pack(side="left", padx=5)
+ttk.Button(tombol, text="Hapus transaksi",
+           command=hapus_transaksi).pack(side="left", padx=5)
+
+tabel = ttk.Treeview(root, columns=("no", "ket", "jenis", "jumlah"),
+                     show="headings", height=8)
+for kolom, judul, lebar in [("no", "No", 40), ("ket", "Keterangan", 240),
+                            ("jenis", "Jenis", 110), ("jumlah", "Jumlah", 130)]:
+    tabel.heading(kolom, text=judul)
+    tabel.column(kolom, width=lebar)
+tabel.pack(fill="both", expand=True, padx=16)
+
+label_status = tk.Label(root, bg=LATAR, font=("TkDefaultFont", 11, "bold"))
+label_status.pack(pady=10)
+
+root.bind("<Return>", tambah_transaksi)
+perbarui_tampilan()
+input_keterangan.focus()
+root.mainloop()
